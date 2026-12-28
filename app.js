@@ -36,7 +36,7 @@ async function connect(c) {
     if (e.status !== 409) throw e;
     await gh("PUT", "/contents/README.md", { message: "Inizializza", content: btoa("Coda di Miyoo Drop\n") }, c);
   }
-  cfg = c; $("conn").textContent = c.repo; draw(); await queue();
+  cfg = c; $("conn").textContent = c.repo; draw(); poll();
 }
 
 const cleanName = n => n.normalize("NFC").replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, "_").replace(/^[.~ ]+/, "").trim();
@@ -105,26 +105,63 @@ $("send").onclick = async () => {
     draw();
   }
   busy = false; try { await lock?.release(); } catch {}
-  $("msg").textContent = picked.some(p => p.bad) ? "Alcuni file non sono partiti. Premi Invia per riprovare." : "Fatto. Ora apri Miyoo Drop sulla console.";
-  draw(); queue();
+  $("msg").textContent = picked.some(p => p.bad) ? "Alcuni file non sono partiti. Premi Invia per riprovare." : "Fatto. Se Miyoo Drop è aperta sulla console, il download parte da solo.";
+  draw(); poll();
 };
 
+const manifests = new Map();
+let queueKey = "", timer = 0, waiting = 0;
+
 async function queue() {
-  if (!cfg) return;
-  try {
-    const refs = await gh("GET", "/git/matching-refs/heads/job/");
-    const rows = await Promise.all(refs.map(async r => {
-      const id = r.ref.replace("refs/heads/", ""), li = el("li"), row = el("div", "", "row");
-      let label = id;
-      try { const f = await gh("GET", `/contents/manifest.json?ref=${encodeURIComponent(id)}`); const m = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\s/g, "")), c => c.charCodeAt(0)))); label = `${m.name} (${SYSTEMS[m.dir] || m.dir}, ${mb(m.size)})`; } catch {}
-      const x = el("button", "Annulla", "alt");
-      x.onclick = async () => { x.disabled = true; try { await gh("DELETE", "/git/refs/heads/" + id); } catch (e) { $("msg").textContent = e.message; } queue(); };
-      row.append(el("span", label), x); li.append(row); return li;
-    }));
-    $("queue").replaceChildren(...(rows.length ? rows : [el("li", "Nessun gioco in attesa.", "hint")]));
-  } catch (e) { $("queue").replaceChildren(el("li", e.message, "bad")); }
+  const refs = await gh("GET", "/git/matching-refs/heads/job/");
+  const jobs = await Promise.all(refs.map(async r => {
+    const id = r.ref.replace("refs/heads/", "");
+    if (!manifests.has(id)) try {
+      const f = await gh("GET", `/contents/manifest.json?ref=${encodeURIComponent(id)}`);
+      manifests.set(id, JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\s/g, "")), c => c.charCodeAt(0)))));
+    } catch {}
+    return id;
+  }));
+  waiting = jobs.length;
+  const key = cfg.repo + jobs.join() || "-";
+  if (key === queueKey) return; // niente ridisegno se non cambia nulla
+  queueKey = key;
+  const rows = jobs.map(id => {
+    const m = manifests.get(id), li = el("li"), row = el("div", "", "row"), x = el("button", "Annulla", "alt");
+    x.onclick = async () => { x.disabled = true; try { await gh("DELETE", "/git/refs/heads/" + id); } catch (e) { $("msg").textContent = e.message; } poll(); };
+    row.append(el("span", m ? `${m.name} (${SYSTEMS[m.dir] || m.dir}, ${mb(m.size)})` : id), x); li.append(row); return li;
+  });
+  $("queue").replaceChildren(...(rows.length ? rows : [el("li", "Nessun gioco in attesa.", "hint")]));
 }
-$("refresh").onclick = queue;
+
+const RESULT = { ok: "Aggiunto", had: "Già presente", bad: "Non riuscito", full: "Spazio insufficiente" };
+async function live() { // lo stato è il messaggio del commit sul ramo "status"
+  let c, s;
+  try { c = await gh("GET", "/commits/heads/status"); s = JSON.parse(c.commit.message); }
+  catch (e) { if (e instanceof SyntaxError || [404, 409, 422].includes(e.status)) { $("live").hidden = true; return false; } throw e; }
+  const when = new Date(c.commit.committer.date), fresh = Date.now() - when < 150000;
+  const run = fresh && s.state === "run", at = when.toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
+  $("live").hidden = false;
+  $("state").textContent = run ? `Scarica ${s.name}: ${s.pct}%` : fresh && s.state === "wait" ? "App aperta, in ascolto di nuovi giochi." : s.state === "run" ? `Interrotto durante ${s.name} (${at}).` : `App chiusa. Ultimo collegamento: ${at}.`;
+  $("pct").hidden = !run; $("pct").value = s.pct;
+  $("results").replaceChildren(...(s.results || []).slice().reverse().map(g => {
+    const li = el("li"), row = el("div", "", "row");
+    row.append(el("span", g.name + (g.dir ? ` (${SYSTEMS[g.dir] || g.dir})` : "")), el("span", RESULT[g.r] || g.r, g.r === "bad" || g.r === "full" ? "bad" : "hint"));
+    li.append(row); return li;
+  }));
+  return fresh && s.state !== "off";
+}
+
+async function poll() { // si aggiorna da solo, ma solo con la pagina visibile
+  clearTimeout(timer);
+  if (!cfg || document.hidden) return;
+  const c = cfg; let next = 20000;
+  try { const [, on] = await Promise.all([queue(), live()]); if (on || waiting) next = 5000; }
+  catch (e) { if (cfg) { queueKey = ""; $("queue").replaceChildren(el("li", e.message, "bad")); } next = 60000; }
+  if (cfg === c) { clearTimeout(timer); timer = setTimeout(poll, next); }
+}
+$("refresh").onclick = poll;
+document.addEventListener("visibilitychange", poll);
 
 const form = () => ({ repo: $("repo").value.trim(), token: $("token").value.trim() });
 $("cfg").onsubmit = async e => {
@@ -136,7 +173,7 @@ $("dl").onclick = () => {
   const c = form(); if (!c.repo || !c.token) { $("msg").textContent = "Compila prima repository e token."; return; }
   const a = el("a"); a.href = URL.createObjectURL(new Blob([`REPO=${c.repo}\nTOKEN=${c.token}\n`], { type: "text/plain" })); a.download = "config.txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 };
-$("forget").onclick = () => { store.clear(); cfg = null; $("cfg").reset(); $("conn").textContent = "non configurato"; $("queue").replaceChildren(); draw(); };
+$("forget").onclick = () => { store.clear(); cfg = null; queueKey = ""; clearTimeout(timer); $("live").hidden = true; $("cfg").reset(); $("conn").textContent = "non configurato"; $("queue").replaceChildren(); draw(); };
 
 const saved = store.get();
 if (saved) { $("repo").value = saved.repo; $("token").value = saved.token; try { $("remember").checked = !!localStorage.getItem("miyoo-drop"); } catch {} connect(saved).catch(e => { $("conn").textContent = "non collegato"; $("msg").textContent = e.message; $("setup").open = true; }); }

@@ -7,11 +7,11 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Miyoo Drop</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main>
-  <header><h1>Miyoo Drop</h1><p>Invia i giochi da qui. Il Miyoo li scarica quando apri l'app.</p></header>
+  <header><h1>Miyoo Drop</h1><p>Invia i giochi da qui. Il Miyoo li scarica mentre l'app è aperta.</p></header>
 
   <details id="setup">
     <summary>Collegamento <span id="conn">non configurato</span></summary>
@@ -33,11 +33,18 @@
     <p id="msg" role="status"></p>
   </section>
 
+  <section id="live" hidden>
+    <h2>Sul Miyoo</h2>
+    <p id="state" role="status"></p>
+    <progress id="pct" max="100" hidden></progress>
+    <ul id="results"></ul>
+  </section>
+
   <section>
     <div class="row between"><h2>In attesa del Miyoo</h2><button id="refresh" class="alt">Aggiorna</button></div>
     <ul id="queue"><li class="hint">Collega il repository per vedere la coda.</li></ul>
   </section>
 </main>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
