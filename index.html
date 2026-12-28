@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Miyoo Drop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header><h1>Miyoo Drop</h1><p>Invia i giochi da qui. Il Miyoo li scarica quando apri l'app.</p></header>
+
+  <details id="setup">
+    <summary>Collegamento <span id="conn">non configurato</span></summary>
+    <form id="cfg">
+      <label>Repository privato<input id="repo" placeholder="utente/miyoo-inbox" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+      <label>Token GitHub<input id="token" type="password" autocomplete="off" required></label>
+      <p class="hint">Token "fine-grained" limitato a quel solo repository, con permesso Contents: Read and write.</p>
+      <label class="check"><input id="remember" type="checkbox"> Ricorda su questo dispositivo</label>
+      <div class="row"><button>Collega</button><button type="button" id="dl" class="alt">Scarica config.txt</button><button type="button" id="forget" class="alt">Dimentica</button></div>
+      <p class="hint">config.txt va messo sul Miyoo in App/MiyooDrop. Contiene il token: non condividerlo.</p>
+    </form>
+  </details>
+
+  <section>
+    <h2>Aggiungi giochi</h2>
+    <label class="pick"><input id="files" type="file" multiple><span>Scegli i file</span></label>
+    <ul id="list"></ul>
+    <button id="send" disabled>Invia</button>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section>
+    <div class="row between"><h2>In attesa del Miyoo</h2><button id="refresh" class="alt">Aggiorna</button></div>
+    <ul id="queue"><li class="hint">Collega il repository per vedere la coda.</li></ul>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
